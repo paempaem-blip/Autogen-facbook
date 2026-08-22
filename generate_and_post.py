@@ -12,6 +12,7 @@ Usage:
 
 import argparse
 import sys
+from datetime import datetime
 
 from dotenv import load_dotenv
 
@@ -19,9 +20,10 @@ load_dotenv()
 
 import config
 from src import history as history_store
-from src.content_generator import generate_caption
+from src.content_generator import build_video_prompt, generate_caption
 from src.facebook_poster import FacebookPoster, FacebookPostError
 from src.themes import THEMES, theme_by_id
+from src.video_generator import SkyworkVideoError, generate_video
 
 
 def parse_args():
@@ -40,11 +42,28 @@ def parse_args():
         "--image",
         help="Optional path to a local image to attach to the post.",
     )
+    parser.add_argument(
+        "--video",
+        action="store_true",
+        help="Generate a short video with Skywork and attach it to the post "
+        "instead of a photo. Requires SKYWORK_API_KEY.",
+    )
+    parser.add_argument(
+        "--video-prompt",
+        help="Override the auto-generated Skywork video prompt (implies --video).",
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
+
+    if args.video_prompt:
+        args.video = True
+
+    if args.image and args.video:
+        print("--image and --video/--video-prompt are mutually exclusive.", file=sys.stderr)
+        sys.exit(1)
 
     history = history_store.load_history()
 
@@ -71,6 +90,22 @@ def main():
     print(caption)
     print("---------------------------\n")
 
+    video_path = None
+    if args.video:
+        video_prompt = args.video_prompt or build_video_prompt(theme, config.PRODUCT)
+        print(f"Generating video with Skywork...\nPrompt: {video_prompt}")
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        try:
+            video_path = generate_video(
+                prompt=video_prompt,
+                output_path=f"data/videos/{theme['id']}-{timestamp}.mp4",
+                on_progress=lambda pct, msg: print(f"[{pct:.0f}%] {msg}"),
+            )
+            print(f"Video saved: {video_path}\n")
+        except SkyworkVideoError as e:
+            print(f"Failed to generate video: {e}", file=sys.stderr)
+            sys.exit(1)
+
     fb_response = None
 
     if args.dry_run:
@@ -78,7 +113,9 @@ def main():
     else:
         try:
             poster = FacebookPoster(graph_api_version=config.FB_GRAPH_API_VERSION)
-            if args.image:
+            if video_path:
+                fb_response = poster.post_video(caption, video_path)
+            elif args.image:
                 fb_response = poster.post_photo(caption, args.image)
             else:
                 fb_response = poster.post_text(caption)

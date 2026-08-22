@@ -98,7 +98,8 @@ A workflow is already set up at `.github/workflows/daily-post.yml`, scheduled
 for 14:00 UTC daily. To enable it:
 
 1. In your GitHub repo, go to **Settings → Secrets and variables → Actions**.
-2. Add repo secrets: `ANTHROPIC_API_KEY`, `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`.
+2. Add repo secrets: `ANTHROPIC_API_KEY`, `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`
+   (and `SKYWORK_API_KEY` if the workflow uses `--video`).
 3. Push this repo to GitHub. The workflow runs automatically on schedule, and
    commits the updated `data/history.json` back so the rotation keeps
    advancing across runs. You can also trigger it manually from the
@@ -126,15 +127,58 @@ Stability AI) in a new `src/image_generator.py`, save the result to a temp
 file, and pass its path through as `--image` (or wire it directly into
 `generate_and_post.py`).
 
+## Generating video posts with Skywork
+
+`generate_and_post.py --video` generates a short marketing video clip with
+[Skywork](https://skywork.ai) and posts it to your Page instead of a photo.
+
+### Get a Skywork API key
+
+1. Go to https://skywork.ai and sign in.
+2. Open account settings -> API Key
+   (or go straight to https://skywork.ai/?openApiKeySetting=1).
+3. Create or copy your API key.
+4. Put it in `.env` as `SKYWORK_API_KEY`.
+
+### Use it
+
+```bash
+# Auto-build the video prompt from today's rotated theme + product config
+python generate_and_post.py --video --dry-run
+
+# Post it for real
+python generate_and_post.py --video
+
+# Override the prompt yourself
+python generate_and_post.py --video-prompt "A golden retriever puppy getting gently wiped down after a muddy walk" --dry-run
+```
+
+Generated clips are saved under `data/videos/` (gitignored) before being
+uploaded. `--image` and `--video`/`--video-prompt` are mutually exclusive --
+a post attaches at most one photo or video.
+
+**Note on the API endpoint:** Skywork publishes an official agent skill for
+image generation (`POST /api/sse/image/create` on their
+`api-tools.skywork.ai/theme-gateway` backend -- see
+[SkyworkAI/Skywork-Skills](https://github.com/SkyworkAI/Skywork-Skills)), but
+no equivalent skill/documentation for video generation. `src/video_generator.py`
+calls the same gateway's video endpoint by analogy (`/api/sse/video/create`)
+using the documented image endpoint's auth and request/response shape. If
+Skywork's actual video endpoint differs, you'll see an HTTP error (e.g. 404)
+naming the URL that was called -- update `SKYWORK_VIDEO_ENDPOINT` in
+`src/video_generator.py` to match Skywork's current path.
+
 ## Project layout
 
 ```
 config.py                  Product/brand details (edit this)
 generate_and_post.py       Main entrypoint
 src/themes.py              Rotating content angles
-src/content_generator.py   Claude prompt + caption generation
+src/content_generator.py   Claude prompt + caption/video-prompt generation
 src/facebook_poster.py     Facebook Graph API posting
+src/video_generator.py     Skywork video generation
 src/history.py             Tracks rotation state + recent captions
 data/history.json          Run history (auto-updated)
+data/videos/                Generated video clips (gitignored)
 .github/workflows/         Optional daily GitHub Actions schedule
 ```

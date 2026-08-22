@@ -47,6 +47,18 @@ class FacebookPoster:
             )
         return self._handle_response(resp)
 
+    def post_video(self, message, video_path):
+        """Publish a post with a local video attached."""
+        url = self._base_url(f"{self.page_id}/videos")
+        with open(video_path, "rb") as f:
+            resp = requests.post(
+                url,
+                data={"description": message, "access_token": self.access_token},
+                files={"source": f},
+                timeout=300,
+            )
+        return self._handle_response(resp)
+
     @staticmethod
     def _handle_response(resp):
         try:
