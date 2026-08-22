@@ -20,7 +20,7 @@ load_dotenv()
 
 import config
 from src import history as history_store
-from src.content_generator import build_video_prompt, generate_caption
+from src.content_generator import ContentGenerationError, build_video_prompt, generate_caption
 from src.facebook_poster import FacebookPoster, FacebookPostError
 from src.themes import THEMES, theme_by_id
 from src.video_generator import SkyworkVideoError, generate_video
@@ -77,14 +77,18 @@ def main():
     recent = history_store.recent_captions(history, config.RECENT_CAPTIONS_CONTEXT)
 
     print(f"Theme: {theme['id']} -- {theme['label']}")
-    print("Generating caption with Claude...")
+    print("Generating caption via OpenRouter...")
 
-    caption = generate_caption(
-        theme=theme,
-        product=config.PRODUCT,
-        recent_captions=recent,
-        model=config.ANTHROPIC_MODEL,
-    )
+    try:
+        caption = generate_caption(
+            theme=theme,
+            product=config.PRODUCT,
+            recent_captions=recent,
+            model=config.OPENROUTER_MODEL,
+        )
+    except ContentGenerationError as e:
+        print(f"Failed to generate caption: {e}", file=sys.stderr)
+        sys.exit(1)
 
     print("\n----- Generated post -----")
     print(caption)

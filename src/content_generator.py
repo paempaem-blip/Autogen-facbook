@@ -1,9 +1,11 @@
 """
-Generates a Facebook caption for a given theme using the Claude API.
+Generates a Facebook caption for a given theme using an LLM via OpenRouter.
 """
 
 import os
-import anthropic
+import requests
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 SYSTEM_PROMPT = """\
 You are a social media copywriter for a small pet-products brand. You write \
@@ -57,19 +59,42 @@ def build_video_prompt(theme, product):
     )
 
 
-def generate_caption(theme, product, recent_captions=None, model="claude-sonnet-5"):
-    client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from env
+class ContentGenerationError(RuntimeError):
+    pass
 
-    message = client.messages.create(
-        model=model,
-        max_tokens=500,
-        system=SYSTEM_PROMPT,
-        messages=[
-            {
-                "role": "user",
-                "content": build_user_prompt(theme, product, recent_captions or []),
-            }
-        ],
+
+def generate_caption(theme, product, recent_captions=None, model="openai/gpt-4o-mini"):
+    api_key = os.environ.get("OPENROUTER_API_KEY", "")
+    if not api_key:
+        raise ContentGenerationError(
+            "OPENROUTER_API_KEY is not set. See README.md for how to get one."
+        )
+
+    resp = requests.post(
+        OPENROUTER_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": model,
+            "max_tokens": 500,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": build_user_prompt(theme, product, recent_captions or []),
+                },
+            ],
+        },
+        timeout=60,
     )
 
-    return message.content[0].text.strip()
+    if resp.status_code >= 400:
+        raise ContentGenerationError(f"OpenRouter API error {resp.status_code}: {resp.text}")
+
+    data = resp.json()
+    try:
+        return data["choices"][0]["message"]["content"].strip()
+    except (KeyError, IndexError) as e:
+        raise ContentGenerationError(f"Unexpected OpenRouter response: {data}") from e

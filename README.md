@@ -13,9 +13,9 @@ Each day it rotates through content angles so posts don't repeat:
 - Multi-pet households
 - Reassurance for sensitive-skin pets
 
-Claude writes the caption; the app posts it to your Facebook Page via the
-Graph API. (Image generation isn't wired up yet — see "Adding images"
-below.)
+An LLM (via [OpenRouter](https://openrouter.ai)) writes the caption; the app
+posts it to your Facebook Page via the Graph API. (Image generation isn't
+wired up yet — see "Adding images" below.)
 
 ## 1. Install
 
@@ -26,7 +26,7 @@ cp .env.example .env
 
 Fill in `.env`:
 
-- `ANTHROPIC_API_KEY` — from https://console.anthropic.com/settings/keys
+- `OPENROUTER_API_KEY` — from https://openrouter.ai/keys
 - `FB_PAGE_ID` — your Facebook Page's ID
 - `FB_PAGE_ACCESS_TOKEN` — a long-lived Page access token (see below)
 
@@ -57,8 +57,10 @@ to post to a Page you don't personally administer.
 ## 3. Customize your product details
 
 Edit `config.py` — product name, description, benefits, brand voice,
-hashtags, and call-to-action. This is what Claude uses to write every post,
-so the more specific and accurate it is, the better the output.
+hashtags, and call-to-action. This is what the LLM uses to write every post,
+so the more specific and accurate it is, the better the output. You can also
+change `OPENROUTER_MODEL` there to any model id from
+https://openrouter.ai/models.
 
 ## 4. Try it
 
@@ -87,7 +89,7 @@ python generate_and_post.py --image path/to/photo.jpg
 ```
 
 Each run is recorded in `data/history.json`, which tracks which theme ran
-last (so the rotation advances) and recent captions (so Claude avoids
+last (so the rotation advances) and recent captions (so the LLM avoids
 repeating itself).
 
 ## 5. Run it daily
@@ -98,7 +100,7 @@ A workflow is already set up at `.github/workflows/daily-post.yml`, scheduled
 for 14:00 UTC daily. To enable it:
 
 1. In your GitHub repo, go to **Settings → Secrets and variables → Actions**.
-2. Add repo secrets: `ANTHROPIC_API_KEY`, `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`
+2. Add repo secrets: `OPENROUTER_API_KEY`, `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`
    (and `SKYWORK_API_KEY` if the workflow uses `--video`).
 3. Push this repo to GitHub. The workflow runs automatically on schedule, and
    commits the updated `data/history.json` back so the rotation keeps
@@ -174,7 +176,7 @@ naming the URL that was called -- update `SKYWORK_VIDEO_ENDPOINT` in
 config.py                  Product/brand details (edit this)
 generate_and_post.py       Main entrypoint
 src/themes.py              Rotating content angles
-src/content_generator.py   Claude prompt + caption/video-prompt generation
+src/content_generator.py   OpenRouter prompt + caption/video-prompt generation
 src/facebook_poster.py     Facebook Graph API posting
 src/video_generator.py     Skywork video generation
 src/history.py             Tracks rotation state + recent captions

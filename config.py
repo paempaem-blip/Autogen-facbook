@@ -37,8 +37,9 @@ PRODUCT = {
 # Facebook Graph API version used for posting.
 FB_GRAPH_API_VERSION = "v21.0"
 
-# Claude model used for caption generation.
-ANTHROPIC_MODEL = "claude-sonnet-5"
+# OpenRouter model used for caption generation. See https://openrouter.ai/models
+# for available model ids.
+OPENROUTER_MODEL = "openai/gpt-4o-mini"
 
 # How many of the most recent captions to show Claude so it avoids repeating
 # itself.
