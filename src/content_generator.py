@@ -46,6 +46,16 @@ def build_user_prompt(theme, product, recent_captions):
     return "\n".join(lines)
 
 
+def build_image_prompt(theme, product):
+    """Build a short visual prompt for the Skywork image generator."""
+    return (
+        f"A marketing photo for {product['name']}, a {product['category']}. "
+        f"{theme['brief']} Key benefit to visually convey: "
+        f"{product['key_benefits'][0]}. Warm, natural lighting, a realistic "
+        f"dog or cat, clean and upbeat mood, no on-screen text or logos."
+    )
+
+
 def generate_caption(theme, product, recent_captions=None, model="claude-sonnet-5"):
     client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from env
 

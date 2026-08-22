@@ -14,8 +14,8 @@ Each day it rotates through content angles so posts don't repeat:
 - Reassurance for sensitive-skin pets
 
 Claude writes the caption; the app posts it to your Facebook Page via the
-Graph API. (Image generation isn't wired up yet — see "Adding images"
-below.)
+Graph API. It can optionally auto-generate the post image too, via
+[Skywork](https://skywork.ai) — see "Generating images with Skywork" below.
 
 ## 1. Install
 
@@ -86,6 +86,12 @@ Attach a local photo to the post:
 python generate_and_post.py --image path/to/photo.jpg
 ```
 
+Auto-generate the photo with Skywork instead:
+
+```bash
+python generate_and_post.py --generate-image --dry-run
+```
+
 Each run is recorded in `data/history.json`, which tracks which theme ran
 last (so the rotation advances) and recent captions (so Claude avoids
 repeating itself).
@@ -117,14 +123,51 @@ On any machine with Python and this repo checked out:
 Make sure `.env` is present in that directory (cron doesn't load your shell
 profile, but `python-dotenv` reads `.env` directly).
 
-## Adding images later
+## Generating images with Skywork
 
-`FacebookPoster.post_photo()` and `generate_and_post.py --image` already
-support attaching a local image file to a post. To auto-generate the image
-itself, add an image-generation API call (e.g. OpenAI's `gpt-image-1` or
-Stability AI) in a new `src/image_generator.py`, save the result to a temp
-file, and pass its path through as `--image` (or wire it directly into
-`generate_and_post.py`).
+`generate_and_post.py --generate-image` generates a marketing photo with
+[Skywork](https://skywork.ai) and attaches it to the post instead of a local
+file passed via `--image`.
+
+### Get a Skywork API key
+
+1. Go to https://skywork.ai and sign in.
+2. Open account settings -> API Key
+   (or go straight to https://skywork.ai/?openApiKeySetting=1).
+3. Create or copy your API key.
+4. Put it in `.env` as `SKYWORK_API_KEY`.
+
+### Use it
+
+```bash
+# Auto-build the image prompt from today's rotated theme + product config
+python generate_and_post.py --generate-image --dry-run
+
+# Post it for real
+python generate_and_post.py --generate-image
+
+# Override the prompt yourself
+python generate_and_post.py --image-prompt "A golden retriever puppy getting gently wiped down after a muddy walk" --dry-run
+```
+
+Generated images are saved under `data/images/` (gitignored) before being
+uploaded. `--image` and `--generate-image`/`--image-prompt` are mutually
+exclusive -- a post attaches at most one photo.
+
+### How the connection works
+
+`src/image_generator.py` connects to Skywork's `theme-gateway` backend --
+the same one used by Skywork's official `skywork-design` agent skill (see
+[SkyworkAI/Skywork-Skills](https://github.com/SkyworkAI/Skywork-Skills/tree/main/skywork-design)):
+
+- Base URL: `https://api-tools.skywork.ai/theme-gateway`
+- Endpoint: `POST /api/sse/image/create`
+- Headers: `Authorization: Bearer <SKYWORK_API_KEY>`, `Content-Type: application/json`,
+  `Accept: text/event-stream`
+- Body: `{"title": ..., "content": <prompt>, "style": {"aspect_ratio": ...}, "options": {"resolution": ...}, "source_platform": ""}`
+- Response: a Server-Sent Events stream with `progress`, `success`, and
+  `error` events; the `success` event's `file_url` is downloaded to save
+  the image.
 
 ## Project layout
 
@@ -132,9 +175,11 @@ file, and pass its path through as `--image` (or wire it directly into
 config.py                  Product/brand details (edit this)
 generate_and_post.py       Main entrypoint
 src/themes.py              Rotating content angles
-src/content_generator.py   Claude prompt + caption generation
+src/content_generator.py   Claude prompt + caption/image-prompt generation
 src/facebook_poster.py     Facebook Graph API posting
+src/image_generator.py     Skywork image generation
 src/history.py             Tracks rotation state + recent captions
 data/history.json          Run history (auto-updated)
+data/images/                Generated images (gitignored)
 .github/workflows/         Optional daily GitHub Actions schedule
 ```

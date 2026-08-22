@@ -8,10 +8,12 @@ Usage:
     python generate_and_post.py --dry-run        # generate only, print, don't post
     python generate_and_post.py --theme owner_testimonial_skin
     python generate_and_post.py --image path/to/photo.jpg
+    python generate_and_post.py --generate-image
 """
 
 import argparse
 import sys
+from datetime import datetime
 
 from dotenv import load_dotenv
 
@@ -19,8 +21,9 @@ load_dotenv()
 
 import config
 from src import history as history_store
-from src.content_generator import generate_caption
+from src.content_generator import build_image_prompt, generate_caption
 from src.facebook_poster import FacebookPoster, FacebookPostError
+from src.image_generator import SkyworkImageError, generate_image
 from src.themes import THEMES, theme_by_id
 
 
@@ -40,11 +43,28 @@ def parse_args():
         "--image",
         help="Optional path to a local image to attach to the post.",
     )
+    parser.add_argument(
+        "--generate-image",
+        action="store_true",
+        help="Generate an image with Skywork and attach it to the post "
+        "instead of a photo. Requires SKYWORK_API_KEY.",
+    )
+    parser.add_argument(
+        "--image-prompt",
+        help="Override the auto-generated Skywork image prompt (implies --generate-image).",
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
+
+    if args.image_prompt:
+        args.generate_image = True
+
+    if args.image and args.generate_image:
+        print("--image and --generate-image/--image-prompt are mutually exclusive.", file=sys.stderr)
+        sys.exit(1)
 
     history = history_store.load_history()
 
@@ -71,6 +91,22 @@ def main():
     print(caption)
     print("---------------------------\n")
 
+    image_path = args.image
+    if args.generate_image:
+        image_prompt = args.image_prompt or build_image_prompt(theme, config.PRODUCT)
+        print(f"Generating image with Skywork...\nPrompt: {image_prompt}")
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        try:
+            image_path = generate_image(
+                prompt=image_prompt,
+                output_path=f"data/images/{theme['id']}-{timestamp}.png",
+                on_progress=lambda pct, msg: print(f"[{pct:.0f}%] {msg}"),
+            )
+            print(f"Image saved: {image_path}\n")
+        except SkyworkImageError as e:
+            print(f"Failed to generate image: {e}", file=sys.stderr)
+            sys.exit(1)
+
     fb_response = None
 
     if args.dry_run:
@@ -78,8 +114,8 @@ def main():
     else:
         try:
             poster = FacebookPoster(graph_api_version=config.FB_GRAPH_API_VERSION)
-            if args.image:
-                fb_response = poster.post_photo(caption, args.image)
+            if image_path:
+                fb_response = poster.post_photo(caption, image_path)
             else:
                 fb_response = poster.post_text(caption)
             print(f"Posted to Facebook: {fb_response}")
