@@ -9,6 +9,7 @@ Usage:
     python generate_and_post.py --theme owner_testimonial_skin
     python generate_and_post.py --image path/to/photo.jpg
     python generate_and_post.py --generate-image
+    python generate_and_post.py --reel
 """
 
 import argparse
@@ -21,10 +22,11 @@ load_dotenv()
 
 import config
 from src import history as history_store
-from src.content_generator import build_image_prompt, generate_caption
+from src.content_generator import build_image_prompt, build_video_prompt, generate_caption
 from src.facebook_poster import FacebookPoster, FacebookPostError
 from src.image_generator import SkyworkImageError, generate_image
 from src.themes import THEMES, theme_by_id
+from src.video_generator import SkyworkVideoError, generate_video
 
 
 def parse_args():
@@ -53,6 +55,17 @@ def parse_args():
         "--image-prompt",
         help="Override the auto-generated Skywork image prompt (implies --generate-image).",
     )
+    parser.add_argument(
+        "--reel",
+        action="store_true",
+        help="Generate a short vertical (9:16) video with Skywork and publish "
+        "it as a Facebook Reel instead of a photo/text post. Requires "
+        "SKYWORK_API_KEY.",
+    )
+    parser.add_argument(
+        "--reel-prompt",
+        help="Override the auto-generated Skywork reel video prompt (implies --reel).",
+    )
     return parser.parse_args()
 
 
@@ -61,9 +74,20 @@ def main():
 
     if args.image_prompt:
         args.generate_image = True
+    if args.reel_prompt:
+        args.reel = True
 
-    if args.image and args.generate_image:
-        print("--image and --generate-image/--image-prompt are mutually exclusive.", file=sys.stderr)
+    chosen_media = [
+        name
+        for name, flag in [
+            ("--image", args.image),
+            ("--generate-image", args.generate_image),
+            ("--reel", args.reel),
+        ]
+        if flag
+    ]
+    if len(chosen_media) > 1:
+        print(f"{' and '.join(chosen_media)} are mutually exclusive.", file=sys.stderr)
         sys.exit(1)
 
     history = history_store.load_history()
@@ -107,6 +131,22 @@ def main():
             print(f"Failed to generate image: {e}", file=sys.stderr)
             sys.exit(1)
 
+    reel_path = None
+    if args.reel:
+        reel_prompt = args.reel_prompt or build_video_prompt(theme, config.PRODUCT)
+        print(f"Generating reel video with Skywork...\nPrompt: {reel_prompt}")
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        try:
+            reel_path = generate_video(
+                prompt=reel_prompt,
+                output_path=f"data/videos/{theme['id']}-{timestamp}.mp4",
+                on_progress=lambda pct, msg: print(f"[{pct:.0f}%] {msg}"),
+            )
+            print(f"Reel video saved: {reel_path}\n")
+        except SkyworkVideoError as e:
+            print(f"Failed to generate reel video: {e}", file=sys.stderr)
+            sys.exit(1)
+
     fb_response = None
 
     if args.dry_run:
@@ -114,7 +154,9 @@ def main():
     else:
         try:
             poster = FacebookPoster(graph_api_version=config.FB_GRAPH_API_VERSION)
-            if image_path:
+            if reel_path:
+                fb_response = poster.post_reel(caption, reel_path)
+            elif image_path:
                 fb_response = poster.post_photo(caption, image_path)
             else:
                 fb_response = poster.post_text(caption)

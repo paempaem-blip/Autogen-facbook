@@ -56,6 +56,17 @@ def build_image_prompt(theme, product):
     )
 
 
+def build_video_prompt(theme, product):
+    """Build a short visual prompt for the Skywork reel/video generator."""
+    return (
+        f"A short vertical marketing video for {product['name']}, a "
+        f"{product['category']}. {theme['brief']} Key benefit to visually "
+        f"convey: {product['key_benefits'][0]}. Warm, natural lighting, a "
+        f"realistic dog or cat, upbeat and wholesome mood, no on-screen "
+        f"text or logos."
+    )
+
+
 def generate_caption(theme, product, recent_captions=None, model="claude-sonnet-5"):
     client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from env
 
